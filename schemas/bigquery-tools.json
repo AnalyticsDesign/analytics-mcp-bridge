@@ -1,0 +1,334 @@
+{
+  "tools": [
+    {
+      "name": "bigquery_submit",
+      "description": "Submit one read-only SELECT over the published views of this connection. Reuse the same operation ID on retry.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "connection_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+          },
+          "operation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sql": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192
+          }
+        },
+        "required": [
+          "connection_id",
+          "operation_id",
+          "sql"
+        ],
+        "additionalProperties": false
+      },
+      "resultData": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "operation_id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "bigquery_results",
+      "description": "Read one page of a previously submitted BigQuery job.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "connection_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+          },
+          "operation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "page_token": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "connection_id",
+          "operation_id"
+        ],
+        "additionalProperties": false
+      },
+      "resultData": {
+        "type": "object",
+        "properties": {
+          "complete": {
+            "type": "boolean"
+          },
+          "rows": {
+            "type": "array"
+          },
+          "schema": {
+            "type": "object"
+          },
+          "next_page_token": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "complete",
+          "rows",
+          "schema",
+          "next_page_token"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "bigquery_search_queries",
+      "description": "Find published saved queries and their named parameter types.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "connection_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+          },
+          "search": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "cursor": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "connection_id"
+        ],
+        "additionalProperties": false
+      },
+      "resultData": {
+        "type": "object",
+        "properties": {
+          "queries": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "queries",
+          "next_cursor"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "bigquery_run_query",
+      "description": "Run the published version of a saved query with typed values.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "connection_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+          },
+          "operation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "query_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+          },
+          "values": {
+            "type": "object",
+            "maxProperties": 32
+          }
+        },
+        "required": [
+          "connection_id",
+          "operation_id",
+          "query_id",
+          "values"
+        ],
+        "additionalProperties": false
+      },
+      "resultData": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "operation_id",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "bridge_search_resources",
+      "description": "Find published GA4 properties and BigQuery views across active connections, optionally filtered by company or unclassified resources.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "company_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+          },
+          "unclassified": {
+            "type": "boolean"
+          }
+        },
+        "not": {
+          "required": [
+            "company_id",
+            "unclassified"
+          ]
+        },
+        "additionalProperties": false
+      },
+      "resultData": {
+        "type": "object",
+        "properties": {
+          "resources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "connection_id",
+                "kind",
+                "external_id"
+              ],
+              "properties": {
+                "connection_id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "ga4_property",
+                    "bigquery_view"
+                  ]
+                },
+                "external_id": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "resources"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "bridge_list_connections",
+      "description": "List enabled connection IDs for GA4 and BigQuery, including connections exposing only saved queries.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "resultData": {
+        "type": "object",
+        "properties": {
+          "connections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "connection_id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "ga4",
+                    "bigquery",
+                    "release_probe"
+                  ]
+                }
+              },
+              "required": [
+                "connection_id",
+                "kind"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "connections"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

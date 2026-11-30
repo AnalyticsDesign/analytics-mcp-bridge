@@ -1,0 +1,26 @@
+# Build input is a strict allowlist. Never upload local state or credentials.
+*
+!schemas/
+schemas/*
+!schemas/*.json
+!spikes/
+spikes/*
+!spikes/m2-connectivity/
+spikes/m2-connectivity/*
+!spikes/m2-connectivity/*.py
+!spikes/m2-connectivity/pyproject.toml
+!spikes/m2-connectivity/uv.lock
+!spikes/m2-connectivity/upstream-manifest.json
+!spikes/m2-connectivity/infra/
+spikes/m2-connectivity/infra/*
+!spikes/m2-connectivity/infra/Dockerfile
+!apps/
+apps/*
+!apps/gateway/
+apps/gateway/*
+!apps/gateway/*.py
+!apps/gateway/admin_assets/
+apps/gateway/admin_assets/*
+!apps/gateway/admin_assets/index.html
+!apps/gateway/admin_assets/admin.css
+!apps/gateway/admin_assets/admin.js

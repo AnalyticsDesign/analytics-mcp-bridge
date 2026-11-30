@@ -1,0 +1,17 @@
+project_id  = "example-project"
+region      = "asia-northeast1"
+environment = "ga4-bridge-prod"
+namespace   = "5eece3b3-d715-45af-a472-04f5e4065aaf" # Replace once at installation.
+
+# Apply the foundation first. Add deployment after building and provisioning
+# the three numbered Secret Manager values. Omit credentials from this file.
+# deployment = {
+#   gateway_image         = "asia-northeast1-docker.pkg.dev/example-project/ga4-bridge-prod/gateway@sha256:<digest>"
+#   upstream_image        = "asia-northeast1-docker.pkg.dev/example-project/ga4-bridge-prod/upstream@sha256:<digest>"
+#   google_client_id      = "<web-client>.apps.googleusercontent.com"
+#   google_secret_version = 1
+#   admin_identity_version = 1
+#   mcp_profile            = "fixed"
+#   fixed_profile_user_ids = ["<internal-user-id>"] # [] stages nobody; omit to promote all.
+#   public_access         = false
+# }

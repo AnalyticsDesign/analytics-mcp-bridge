@@ -1,0 +1,91 @@
+# macOS
+.DS_Store
+._*
+.AppleDouble/
+.LSOverride
+
+# ローカルの環境変数。共有用テンプレートは追跡する
+.env
+.env.*
+!.env.example
+!.env.*.example
+.envrc
+.envrc.*
+.direnv/
+
+# 資格情報・秘密鍵・ローカル設定
+secrets/
+credentials/
+credentials.json
+credentials-*.json
+service-account*.json
+service_account*.json
+application_default_credentials.json
+client_secret*.json
+*.pem
+*.key
+*.p12
+*.pfx
+*.local
+*.local.*
+
+# Python の仮想環境・生成物
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Node.js / Cloudflare を採用した場合の生成物
+node_modules/
+.npm/
+.wrangler/
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+coverage/
+
+# インフラのローカル状態・プラン。lockfile は追跡する
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+
+# ログ・一時ファイル・ローカルデータ
+*.log
+logs/
+tmp/
+temp/
+.cache/
+data/
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
+
+# エディタ・並行作業用 worktree
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.worktrees/
+worktrees/

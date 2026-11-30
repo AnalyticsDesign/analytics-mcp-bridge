@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="bridge-csrf" content="{{CSRF}}">
+  <title>GA4 Bridge 管理</title>
+  <link rel="stylesheet" href="/admin/assets/admin.css">
+  <script defer src="/admin/assets/admin.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="frame">
+      <a class="brand" href="/admin">GA4 Bridge <span>管理</span></a>
+      <form method="post" action="/admin/logout">
+        <input type="hidden" name="csrf" value="{{CSRF}}">
+        <button class="quiet" type="submit">ログアウト</button>
+      </form>
+    </div>
+  </header>
+  <main class="frame layout">
+    <nav aria-label="管理メニュー">
+      <a href="#users" aria-current="page">利用者</a>
+      <a href="#connections">接続</a>
+      <a href="#resources">公開プロパティ</a>
+      <a href="#companies">会社</a>
+      <a href="#queries">定型SQL</a>
+      <a href="#definitions">定義書</a>
+      <a href="#inventory">取得記録</a>
+    </nav>
+    <div class="content">
+      <p id="notice" role="status" aria-live="polite" hidden></p>
+      <button id="retry" type="button" hidden>同じ操作の結果を確認</button>
+      <section id="users" aria-labelledby="users-title">
+        <h1 id="users-title">利用者</h1>
+        <form method="post" id="invite" class="panel form-row">
+          <label>Googleアカウントのメール<input required type="email" name="email" maxlength="254" autocomplete="off"></label>
+          <label>役割<select name="role"><option value="user">一般利用者</option><option value="admin">管理者</option></select></label>
+          <button type="submit">招待する</button>
+        </form>
+        <div id="user-list" class="panel table-wrap" aria-label="登録済み利用者"></div>
+        <h2>本人確認待ち</h2>
+        <p>別の連絡手段で本人と候補のGoogleアカウントを確認してから承認します。</p>
+        <div id="binding-list" class="panel table-wrap"></div>
+      </section>
+      <section id="connections" aria-labelledby="connections-title" hidden>
+        <h1 id="connections-title">接続</h1>
+        <form method="post" id="connection-register" class="panel form-row" hidden>
+          <label>BigQuery設定<select name="profile" required></select></label>
+          <label>接続ID<input name="id" required pattern="[a-z][a-z0-9_\-]{0,62}"></label>
+          <button type="submit">接続を登録</button>
+        </form>
+        <div id="connection-list" class="panel table-wrap"></div>
+      </section>
+      <section id="resources" aria-labelledby="resources-title" hidden>
+        <h1 id="resources-title">公開プロパティ</h1>
+        <p>公開にすると、登録済みの利用者全員がそのプロパティを分析できます。</p>
+        <h2>公開台帳</h2>
+        <div id="publication-list" class="panel table-wrap"></div>
+        <h2>GA4の閲覧候補</h2>
+        <div id="candidate-list" class="panel table-wrap"></div>
+      </section>
+      <section id="companies" aria-labelledby="companies-title" hidden>
+        <h1 id="companies-title">会社</h1>
+        <form id="company-save" class="panel form-row" method="post">
+          <label>会社ID<input name="company_id" required pattern="[a-z][a-z0-9_\-]{0,62}"></label>
+          <label>会社名<input name="name" maxlength="100" required></label>
+          <button type="submit">保存</button>
+        </form>
+        <div id="company-memberships" class="panel"></div>
+      </section>
+      <section id="queries" aria-labelledby="queries-title" hidden>
+        <h1 id="queries-title">定型SQL</h1>
+        <form id="query-editor" class="panel" method="post">
+          <label>BigQuery接続<select name="connection" required></select></label>
+          <label>クエリID<input name="query_id" required pattern="[a-z][a-z0-9_\-]{0,62}"></label>
+          <button type="button" id="query-open">保存済みの版を開く</button>
+          <label>説明<input name="description" maxlength="500" required></label>
+          <label>SQL<textarea name="sql" rows="8" maxlength="64000" required></textarea></label>
+          <label>パラメータ型（JSON）<textarea name="parameters" rows="2">{}</textarea></label>
+          <button type="submit">ドラフトを保存</button>
+          <label>試行する値（JSON）<textarea name="values" rows="2">{}</textarea></label>
+          <button type="button" id="query-preview">保存したドラフトを試行</button>
+          <button type="button" id="query-publish">保存したドラフトを公開</button>
+        </form>
+        <pre id="query-result" aria-live="polite"></pre>
+      </section>
+      <section id="definitions" aria-labelledby="definitions-title" hidden>
+        <h1 id="definitions-title">定義書</h1>
+        <form method="post" id="definition-import" class="panel form-row">
+          <label>定義書ファイル<input required type="file" name="file" accept=".json,application/json"></label>
+          <button type="submit">取り込んで確認する</button>
+        </form>
+        <section id="definition-preview" class="panel" aria-label="取り込んだ版の確認" hidden></section>
+        <h2>公開履歴</h2>
+        <div class="panel">
+          <label>定義書の対象<select id="definition-stream"><option value="company">会社共通</option></select></label>
+          <div id="definition-current" aria-live="polite"></div>
+          <div id="definition-history" class="table-wrap"></div>
+          <h2>取り込み済みの版</h2>
+          <div id="definition-versions" class="table-wrap"></div>
+        </div>
+      </section>
+      <section id="inventory" aria-labelledby="inventory-title" hidden>
+        <h1 id="inventory-title">取得記録</h1>
+        <p>保存したファイルはアップロードされた取得記録です。共有する定義書の内容は変わりません。</p>
+        <form method="post" id="inventory-import" class="panel form-row">
+          <label>公開プロパティ<select id="inventory-property" name="property_id" required></select></label>
+          <label>取得ツール<select name="tool_name"><option value="ga4_get_custom_definitions">カスタム定義</option><option value="ga4_list_observed_events">観測イベント</option></select></label>
+          <label>MCP結果の data を含むJSONファイル<input type="file" name="file" required accept=".json,application/json"></label>
+          <button type="submit">取得記録を保存</button>
+        </form>
+        <div id="inventory-history" class="panel table-wrap"></div>
+        <section id="inventory-preview" class="panel" aria-label="保存済みの取得記録" hidden></section>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

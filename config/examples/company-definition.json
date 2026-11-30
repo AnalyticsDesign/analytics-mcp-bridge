@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "document_kind": "company",
+  "company": {
+    "name": "サンプル株式会社（架空）",
+    "business_context": "B2Bサービスの問い合わせ獲得を扱う架空の例。売上とは区別する。",
+    "terminology": [
+      {
+        "term": "有効問い合わせ",
+        "meaning": "営業担当が対象条件を確認した問い合わせ。GA4のイベント件数だけでは確定しない。",
+        "cautions": [
+          "GA4とCRMの定義は異なる。"
+        ]
+      }
+    ]
+  },
+  "sources": [
+    {
+      "type": "human",
+      "reference": "社内で合意した業務定義（架空）"
+    }
+  ]
+}

@@ -1,0 +1,247 @@
+{
+  "source_sha": "7df9ffe45ded970ed5d3950cc035b6556ad31a9f",
+  "tools": {
+    "get_property_details": {
+      "inputSchema": {
+        "properties": {
+          "property_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Property Id"
+          }
+        },
+        "required": [
+          "property_id"
+        ],
+        "title": "get_property_detailsParams",
+        "type": "object"
+      },
+      "readOnlyHint": true
+    },
+    "list_key_events": {
+      "inputSchema": {
+        "properties": {
+          "property_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Property Id"
+          }
+        },
+        "required": [
+          "property_id"
+        ],
+        "title": "list_key_eventsParams",
+        "type": "object"
+      },
+      "readOnlyHint": true
+    },
+    "get_custom_dimensions_and_metrics": {
+      "inputSchema": {
+        "properties": {
+          "property_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Property Id"
+          }
+        },
+        "required": [
+          "property_id"
+        ],
+        "title": "get_custom_dimensions_and_metricsParams",
+        "type": "object"
+      },
+      "readOnlyHint": true
+    },
+    "run_report": {
+      "inputSchema": {
+        "properties": {
+          "property_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Property Id"
+          },
+          "date_ranges": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Date Ranges",
+            "type": "array"
+          },
+          "dimensions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dimensions",
+            "type": "array"
+          },
+          "metrics": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "dimension_filter": {
+            "additionalProperties": true,
+            "default": null,
+            "title": "Dimension Filter",
+            "type": "object"
+          },
+          "metric_filter": {
+            "additionalProperties": true,
+            "default": null,
+            "title": "Metric Filter",
+            "type": "object"
+          },
+          "order_bys": {
+            "default": null,
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Order Bys",
+            "type": "array"
+          },
+          "limit": {
+            "default": null,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": null,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "currency_code": {
+            "default": null,
+            "title": "Currency Code",
+            "type": "string"
+          },
+          "return_property_quota": {
+            "default": false,
+            "title": "Return Property Quota",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "property_id",
+          "date_ranges",
+          "dimensions",
+          "metrics"
+        ],
+        "title": "run_reportParams",
+        "type": "object"
+      },
+      "readOnlyHint": true
+    },
+    "run_realtime_report": {
+      "inputSchema": {
+        "properties": {
+          "property_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Property Id"
+          },
+          "dimensions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dimensions",
+            "type": "array"
+          },
+          "metrics": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "dimension_filter": {
+            "additionalProperties": true,
+            "default": null,
+            "title": "Dimension Filter",
+            "type": "object"
+          },
+          "metric_filter": {
+            "additionalProperties": true,
+            "default": null,
+            "title": "Metric Filter",
+            "type": "object"
+          },
+          "order_bys": {
+            "default": null,
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Order Bys",
+            "type": "array"
+          },
+          "limit": {
+            "default": null,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": null,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "return_property_quota": {
+            "default": false,
+            "title": "Return Property Quota",
+            "type": "boolean"
+          },
+          "minute_ranges": {
+            "default": null,
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Minute Ranges",
+            "type": "array"
+          }
+        },
+        "required": [
+          "property_id",
+          "dimensions",
+          "metrics"
+        ],
+        "title": "run_realtime_reportParams",
+        "type": "object"
+      },
+      "readOnlyHint": true
+    }
+  }
+}

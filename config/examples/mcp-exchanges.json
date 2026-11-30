@@ -1,0 +1,253 @@
+{
+  "bridge_list_resources": {
+    "input": {},
+    "output": {
+      "contract_version": "1.0",
+      "request_id": "00000000-0000-4000-8000-000000000001",
+      "status": "ok",
+      "data": {
+        "resources": [
+          {
+            "connector_id": "ga4-main",
+            "kind": "ga4_property",
+            "external_id": "properties/123456789",
+            "property_id": "123456789",
+            "display_name": "架空のプロパティ"
+          }
+        ]
+      },
+      "warnings": []
+    }
+  },
+  "ga4_get_property": {
+    "input": {
+      "property_id": "123456789"
+    },
+    "output": {
+      "contract_version": "1.0",
+      "request_id": "00000000-0000-4000-8000-000000000001",
+      "status": "ok",
+      "data": {
+        "property_id": "123456789",
+        "property": {
+          "name": "properties/123456789",
+          "time_zone": "Asia/Tokyo"
+        }
+      },
+      "warnings": []
+    }
+  },
+  "ga4_run_report": {
+    "input": {
+      "property_id": "123456789",
+      "date_ranges": [
+        {
+          "start_date": "2026-10-01",
+          "end_date": "2026-10-31"
+        }
+      ],
+      "dimensions": [
+        "eventName"
+      ],
+      "metrics": [
+        "eventCount"
+      ],
+      "limit": 1000
+    },
+    "output": {
+      "contract_version": "1.0",
+      "request_id": "00000000-0000-4000-8000-000000000001",
+      "status": "ok",
+      "data": {
+        "property_id": "123456789",
+        "report": {
+          "row_count": 1,
+          "rows": [
+            {
+              "dimension_values": [
+                {
+                  "value": "generate_lead"
+                }
+              ],
+              "metric_values": [
+                {
+                  "value": "12"
+                }
+              ]
+            }
+          ],
+          "metadata": {
+            "subject_to_thresholding": false
+          }
+        },
+        "page": {
+          "offset": 0,
+          "returned_rows": 1,
+          "total_rows": 1,
+          "has_more": false
+        }
+      },
+      "warnings": []
+    }
+  },
+  "ga4_run_realtime_report": {
+    "input": {
+      "property_id": "123456789",
+      "dimensions": [
+        "eventName"
+      ],
+      "metrics": [
+        "eventCount"
+      ]
+    },
+    "output": {
+      "contract_version": "1.0",
+      "request_id": "00000000-0000-4000-8000-000000000001",
+      "status": "ok",
+      "data": {
+        "property_id": "123456789",
+        "report": {
+          "row_count": 0,
+          "rows": []
+        }
+      },
+      "warnings": []
+    }
+  },
+  "ga4_list_key_events": {
+    "input": {
+      "property_id": "123456789"
+    },
+    "output": {
+      "contract_version": "1.0",
+      "request_id": "00000000-0000-4000-8000-000000000001",
+      "status": "ok",
+      "data": {
+        "property_id": "123456789",
+        "key_events": []
+      },
+      "warnings": []
+    }
+  },
+  "ga4_get_custom_definitions": {
+    "input": {
+      "property_id": "123456789"
+    },
+    "output": {
+      "contract_version": "1.0",
+      "request_id": "00000000-0000-4000-8000-000000000001",
+      "status": "ok",
+      "data": {
+        "property_id": "123456789",
+        "registered_dimensions": [],
+        "registered_metrics": [
+          {
+            "name": "properties/123456789/customMetrics/222",
+            "parameter_name": "lead_score",
+            "scope": "EVENT",
+            "display_name": "架空のスコア",
+            "description": "登録情報の架空例"
+          }
+        ],
+        "reporting_dimensions": [],
+        "reporting_metrics": [
+          {
+            "api_name": "customEvent:lead_score",
+            "ui_name": "架空の合計スコア",
+            "description": "Data API metadataの架空例",
+            "deprecated_api_names": [],
+            "custom_definition": true
+          },
+          {
+            "api_name": "averageCustomEvent:lead_score",
+            "ui_name": "架空の平均スコア",
+            "description": "Data API metadataの架空例",
+            "deprecated_api_names": [],
+            "custom_definition": true
+          }
+        ],
+        "sources": [
+          {
+            "source": "ga4_admin_dimensions",
+            "fetched_at": "2026-11-17T00:00:00Z",
+            "complete": true,
+            "error_code": null
+          },
+          {
+            "source": "ga4_admin_metrics",
+            "fetched_at": "2026-11-17T00:00:00Z",
+            "complete": true,
+            "error_code": null
+          },
+          {
+            "source": "ga4_data_metadata",
+            "fetched_at": "2026-11-17T00:00:00Z",
+            "complete": true,
+            "error_code": null
+          }
+        ]
+      },
+      "warnings": []
+    }
+  },
+  "ga4_list_observed_events": {
+    "input": {
+      "property_id": "123456789",
+      "start_date": "2026-08-19",
+      "end_date": "2026-11-16",
+      "page_size": 1000
+    },
+    "output": {
+      "contract_version": "1.0",
+      "request_id": "00000000-0000-4000-8000-000000000001",
+      "status": "ok",
+      "data": {
+        "property_id": "123456789",
+        "events": [
+          {
+            "event_name": "generate_lead",
+            "event_count": "12"
+          }
+        ],
+        "period": {
+          "start_date": "2026-08-19",
+          "end_date": "2026-11-16",
+          "time_zone": "Asia/Tokyo"
+        },
+        "fetched_at": "2026-11-17T00:00:00Z",
+        "page": {
+          "offset": 0,
+          "returned_rows": 1,
+          "total_rows": 1,
+          "has_more": false,
+          "next_offset": null
+        },
+        "completeness": {
+          "pagination_complete": true,
+          "data_quality": "unrestricted",
+          "reasons": [],
+          "raw_metadata": {
+            "subject_to_thresholding": false
+          }
+        }
+      },
+      "warnings": []
+    }
+  },
+  "bridge_get_context": {
+    "input": {
+      "property_id": "123456789"
+    },
+    "output": {
+      "contract_version": "1.0",
+      "request_id": "00000000-0000-4000-8000-000000000001",
+      "status": "not_configured",
+      "data": {
+        "property_id": "123456789",
+        "company": null,
+        "property": null
+      },
+      "warnings": []
+    }
+  }
+}

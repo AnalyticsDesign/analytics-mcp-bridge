@@ -1,0 +1,123 @@
+{
+  "contract_version": "1.0",
+  "request_id": "00000000-0000-4000-8000-000000000001",
+  "status": "ok",
+  "data": {
+    "property_id": "123456789",
+    "company": {
+      "version_id": "00000000-0000-4000-8000-000000000002",
+      "publication_revision": 1,
+      "published_at": "2026-11-17T00:00:00Z",
+      "document": {
+        "schema_version": "1.0",
+        "document_kind": "company",
+        "company": {
+          "name": "サンプル株式会社（架空）",
+          "business_context": "B2Bサービスの問い合わせ獲得を扱う架空の例。売上とは区別する。",
+          "terminology": [
+            {
+              "term": "有効問い合わせ",
+              "meaning": "営業担当が対象条件を確認した問い合わせ。GA4のイベント件数だけでは確定しない。",
+              "cautions": [
+                "GA4とCRMの定義は異なる。"
+              ]
+            }
+          ]
+        },
+        "sources": [
+          {
+            "type": "human",
+            "reference": "社内で合意した業務定義（架空）"
+          }
+        ]
+      }
+    },
+    "property": {
+      "version_id": "00000000-0000-4000-8000-000000000003",
+      "publication_revision": 2,
+      "published_at": "2026-11-17T01:00:00Z",
+      "document": {
+        "schema_version": "1.0",
+        "document_kind": "resource",
+        "target": {
+          "connector_id": "ga4-main",
+          "kind": "ga4_property",
+          "external_id": "properties/123456789"
+        },
+        "measurement": {
+          "time_zone": "Asia/Tokyo",
+          "currency_code": "JPY",
+          "notes": [
+            "設定値は記述例。実データの取得結果ではない。"
+          ]
+        },
+        "definitions": [
+          {
+            "id": "lead-submit-v1",
+            "kind": "event",
+            "selector": {
+              "event_name": "generate_lead"
+            },
+            "label": "問い合わせ送信",
+            "meaning": "フォーム送信完了を示す。営業上の有効問い合わせと一致する保証はない。",
+            "usage": [
+              "問い合わせ導線の改善"
+            ],
+            "cautions": [
+              "再送信による重複を含む可能性がある。"
+            ],
+            "effective_period": {
+              "start": "2026-01-01",
+              "end": null
+            },
+            "change_note": "初期計測仕様（架空）",
+            "sources": [
+              {
+                "type": "human",
+                "reference": "計測仕様書（架空）"
+              }
+            ]
+          },
+          {
+            "id": "lead-type",
+            "kind": "dimension",
+            "selector": {
+              "api_names": [
+                "customEvent:lead_type"
+              ],
+              "registration_name": "properties/123456789/customDimensions/111",
+              "parameter_name": "lead_type",
+              "scope": "EVENT"
+            },
+            "meaning": "問い合わせの種別。登録情報は架空の取得例であり、意味は人が確認したもの。",
+            "sources": [
+              {
+                "type": "ga4_admin_api",
+                "reference": "架空の取得例",
+                "retrieved_at": "2026-11-17T00:00:00Z"
+              },
+              {
+                "type": "human",
+                "reference": "計測担当の確認（架空）"
+              }
+            ]
+          },
+          {
+            "id": "lead-score",
+            "kind": "metric",
+            "selector": {
+              "api_names": [
+                "customEvent:lead_score",
+                "averageCustomEvent:lead_score"
+              ],
+              "parameter_name": "lead_score",
+              "scope": "EVENT"
+            },
+            "meaning": "架空のスコア指標。実際の利用可能なAPI名はmetadataで確認する。"
+          }
+        ]
+      }
+    }
+  },
+  "warnings": []
+}
