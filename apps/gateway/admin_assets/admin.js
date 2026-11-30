@@ -11,6 +11,7 @@ const labels = {
 const errors = {
   LAST_ADMIN: "最後の管理者は停止・降格できません。",
   REVISION_CONFLICT: "別の操作で更新されました。最新の状態を確認してください。",
+  VERSION_UNAVAILABLE: "定型SQLの公開版が更新されました。現在の版を指定してください。",
   INVITATION_EXISTS: "このメールアドレスは登録済みです。",
   BINDING_REQUIRED: "Googleアカウントの本人確認が済んでいません。",
   FORBIDDEN: "管理権限を確認できません。再ログインしてください。",
@@ -398,7 +399,14 @@ function savedDraft(action) {
     message("ドラフトを保存するか、保存済みの版を開いてください。", true);
     return;
   }
-  const body = {version: queryRevision.draft_version};
+  if (action === "unpublish") {
+    if (!queryRevision.published_version) {
+      message("この定型SQLは公開されていません。");
+      return;
+    }
+    if (!confirm("定型SQLと、このSQLに紐づく定義書の公開を解除しますか？")) return;
+  }
+  const body = action === "unpublish" ? {} : {version: queryRevision.draft_version};
   if (action === "preview") {
     try { body.values = JSON.parse(queryForm.elements.values.value); }
     catch { message("試行する値をJSONで入力してください。", true); return; }
@@ -412,7 +420,7 @@ function savedDraft(action) {
     requestKey = previewAttempt.key;
   }
   mutate(path + "/" + action, "POST", body, row => {
-    if (action === "publish") queryRevision = {path, ...row};
+    if (action !== "preview") queryRevision = {path, ...row};
     if (action === "preview") {
       const complete = row.complete === true;
       if (complete) previewAttempt = undefined;
@@ -423,6 +431,7 @@ function savedDraft(action) {
 }
 document.querySelector("#query-preview").addEventListener("click", () => savedDraft("preview"));
 document.querySelector("#query-publish").addEventListener("click", () => savedDraft("publish"));
+document.querySelector("#query-unpublish").addEventListener("click", () => savedDraft("unpublish"));
 
 const loaders = {users, companies, connections, queries, resources, definitions, inventory};
 
@@ -490,6 +499,26 @@ function setOptions(select, options, previous) {
   if (options.some(item => item.value === previous)) select.value = previous;
 }
 
+function semanticTargetLabel(connection, target) {
+  if (!target) return connection + "（接続共通）";
+  const kind = target.kind === "bigquery_query" ? "定型SQL" : "ビュー";
+  return connection + " ／ " + kind + " " + target.external_id + (target.version ? "（版 " + target.version + "）" : "");
+}
+
+async function semanticOptions() {
+  const base = "/semantic-streams";
+  let path = base;
+  const options = [];
+  while (path) {
+    const data = await request(path);
+    for (const row of data.semantic_streams) {
+      options.push(option(row.stream_key, semanticTargetLabel(row.connection_id, row.target)));
+    }
+    path = data.next_page_token ? more(base, data.next_page_token) : null;
+  }
+  return options;
+}
+
 function publicationPath(stream) {
   return "/definition-streams/" + encodeURIComponent(stream) + "/publications";
 }
@@ -520,9 +549,12 @@ async function inspectDefinition(version, stream, action) {
   const current = await request(publicationPath(stream));
   const detail = await request(path);
   if (state !== navigationVersion) return;
+  const doc = detail.document;
+  const label = doc.scope ? semanticTargetLabel(doc.connection_id, doc.target) :
+    (stream === "company" ? "会社共通" : doc.target.external_id);
   const children = [
     element("h2", action === "rollback" ? "切り戻し内容を確認" : "定義書の内容"),
-    element("p", "対象 " + (stream === "company" ? "会社共通" : stream.split(":")[2])),
+    element("p", "対象 " + label),
     element("p", "版 " + detail.version_id),
   ];
   if (action) {
@@ -530,7 +562,7 @@ async function inspectDefinition(version, stream, action) {
     if (state !== navigationVersion) return;
     if (diff.target) children.push(element("p", "定義項目 " + diff.entry_count + "件"));
     children.push(element("p", "公開中の版との差分"));
-    if (diff.target) children.push(element("p", "現在のGA4登録と照合できる項目を表示します。過去の計測状態や定義の意味は別途確認してください。"));
+    if (doc.target?.kind === "ga4_property") children.push(element("p", "現在のGA4登録と照合できる項目を表示します。過去の計測状態や定義の意味は別途確認してください。"));
     if (diff.warnings.length) children.push(showWarnings(diff.warnings));
     const groups = [["追加", diff.added], ["削除", diff.removed], ["変更", diff.changed]];
     children.push(table(["種別", "箇所", "変更前", "変更後"], groups.flatMap(([label, changes]) =>
@@ -565,22 +597,22 @@ document.querySelector("#definition-import").addEventListener("submit", async ev
     mutate("/definition-versions", "POST", raw, async data => {
       form.reset();
       if (activePanel !== "definitions") return;
-      definitionStream.value = data.stream_key;
-      await refresh();
+      const state = ++navigationVersion;
+      await definitions(state, data.stream_key);
+      if (state !== navigationVersion) return;
       await inspectDefinition(data.version_id, data.stream_key, "publish");
     });
   } catch (error) { message(error.message, true); }
 });
 
-async function definitions(version) {
+async function definitions(version, previous = definitionStream.value) {
   definitionPreview.hidden = true;
   const currentBox = document.querySelector("#definition-current");
   try {
-    const previous = definitionStream.value;
-    const properties = await publishedOptions();
+    const [properties, semantic] = await Promise.all([publishedOptions(), semanticOptions()]);
     if (version !== navigationVersion) return;
     setOptions(definitionStream, [option("company", "会社共通"), ...properties.map(prop =>
-      option("ga4-main:ga4_property:" + prop.id, prop.label))], previous);
+      option("ga4-main:ga4_property:" + prop.id, prop.label)), ...semantic], previous);
     const stream = definitionStream.value;
     const path = publicationPath(stream);
     const state = await request(path);

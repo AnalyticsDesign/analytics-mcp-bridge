@@ -1,0 +1,374 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ga4-bridge:definition:2.0",
+  "title": "Portable semantic definitions v2.0",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": "2.0"
+        },
+        "connection_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 63,
+          "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+        },
+        "scope": {
+          "const": "connection"
+        },
+        "defaults": {
+          "type": "object",
+          "properties": {
+            "time_zone": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "currency": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 3,
+              "pattern": "^[A-Z]{3}$"
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schema_version",
+        "connection_id",
+        "scope",
+        "defaults"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": "2.0"
+        },
+        "connection_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 63,
+          "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+        },
+        "scope": {
+          "const": "resource"
+        },
+        "target": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/view"
+            },
+            {
+              "$ref": "#/$defs/query"
+            }
+          ]
+        },
+        "grain": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/field"
+          },
+          "uniqueItems": true
+        },
+        "date_field": {
+          "$ref": "#/$defs/field"
+        },
+        "dimensions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/field"
+          },
+          "uniqueItems": true
+        },
+        "relationships": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relationship"
+          }
+        },
+        "metrics": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/metric"
+          }
+        },
+        "parameters": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"
+          },
+          "additionalProperties": {
+            "enum": [
+              "STRING",
+              "DATE",
+              "INT64",
+              "FLOAT64",
+              "BOOL"
+            ]
+          }
+        }
+      },
+      "required": [
+        "schema_version",
+        "connection_id",
+        "scope",
+        "target",
+        "grain",
+        "keys",
+        "metrics"
+      ],
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "target": {
+            "properties": {
+              "kind": {
+                "const": "bigquery_query"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "parameters"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "parameters"
+          ]
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "field": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300,
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,299}$"
+    },
+    "view": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "bigquery_view"
+        },
+        "external_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "pattern": "^[a-z][a-z0-9-]{4,28}[a-z0-9]\\.[A-Za-z0-9_]+\\.[A-Za-z0-9_]+$"
+        }
+      },
+      "required": [
+        "kind",
+        "external_id"
+      ],
+      "additionalProperties": false
+    },
+    "query": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "bigquery_query"
+        },
+        "external_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 63,
+          "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "kind",
+        "external_id",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "property": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "ga4_property"
+        },
+        "external_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^properties/[1-9][0-9]{0,29}$"
+        }
+      },
+      "required": [
+        "kind",
+        "external_id"
+      ],
+      "additionalProperties": false
+    },
+    "period": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "type": "string",
+          "format": "date"
+        },
+        "end": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "additionalProperties": false
+    },
+    "metric": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "meaning": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        },
+        "field": {
+          "$ref": "#/$defs/field"
+        },
+        "numerator": {
+          "$ref": "#/$defs/field"
+        },
+        "denominator": {
+          "$ref": "#/$defs/field"
+        },
+        "aggregation": {
+          "enum": [
+            "sum",
+            "min",
+            "max",
+            "none",
+            "ratio_of_sums"
+          ]
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "effective_period": {
+          "$ref": "#/$defs/period"
+        }
+      },
+      "required": [
+        "id",
+        "meaning",
+        "aggregation",
+        "unit",
+        "effective_period"
+      ],
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "aggregation": {
+            "const": "ratio_of_sums"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "numerator",
+          "denominator"
+        ],
+        "not": {
+          "required": [
+            "field"
+          ]
+        }
+      },
+      "else": {
+        "required": [
+          "field"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "numerator"
+              ]
+            },
+            {
+              "required": [
+                "denominator"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "relationship": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/view"
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/field"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "cardinality": {
+          "enum": [
+            "one_to_one",
+            "many_to_one",
+            "one_to_many"
+          ]
+        }
+      },
+      "required": [
+        "target",
+        "keys",
+        "cardinality"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

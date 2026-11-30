@@ -47,7 +47,7 @@ async def test_invite_replay_and_dto_never_exposes_subject(env):
         uid=a.json()['data']['user']['id']
         assert (await c.patch(BASE+'/users/'+uid,json={'status':'active','expected_revision':1},headers=headers(env))).status_code==422
 
-@pytest.mark.parametrize('path',['/users','/identity-bindings','/resources','/definition-streams/company/publications'])
+@pytest.mark.parametrize('path',['/users','/identity-bindings','/resources','/semantic-streams','/definition-streams/company/publications'])
 async def test_reads_require_current_admin_not_bearer(env,path):
     async with browser(env,False) as c:
         assert (await c.get(BASE+path,headers={'Authorization':'Bearer anything'})).status_code==401
@@ -303,7 +303,7 @@ async def test_unpublished_draft_remains_listable_without_changing_the_pointer(e
         path = BASE + "/definition-versions"
         response = await admin.post(path, json=doc, headers=headers(env))
         version = response.json()["data"]["version_id"]
-        invalid = await admin.post(path, json={**doc, "schema_version": "2.0"}, headers=headers(env))
+        invalid = await admin.post(path, json={**doc, "schema_version": "3.0"}, headers=headers(env))
         assert invalid.status_code == 422
         assert invalid.json()["error"]["details"] == [{
             "code": "SCHEMA_MISMATCH", "json_pointer": "/schema_version",
@@ -428,6 +428,15 @@ async def test_saved_query_management_pins_preview_and_publication(env):
         assert len(set(previews)) == 1
         pub = await c.post(path+"/publish", json={"version":v,"expected_revision":1}, headers=headers(env))
         assert pub.json()["data"]["published_version"] == v
+        rev = pub.json()["data"]["revision"]
+        stale = await c.post(path+"/unpublish", json={"expected_revision":rev-1}, headers=headers(env))
+        assert stale.status_code == 409
+        h = headers(env)
+        withdrawn = await c.post(path+"/unpublish", json={"expected_revision":rev}, headers=h)
+        assert withdrawn.status_code == 200, withdrawn.text
+        assert withdrawn.json()["data"]["published_version"] is None
+        assert withdrawn.json()["data"]["draft_version"] == v
+        assert (await c.post(path+"/unpublish", json={"expected_revision":rev}, headers=h)).json() == withdrawn.json()
 
 
 async def test_company_membership_admin_route_and_revision(env):
@@ -487,3 +496,57 @@ async def test_old_release_probe_named_bigquery_remains_manageable(env):
         changed = await client.put(path, json={"expected_revision": 1, "enabled": False}, headers=headers(env))
         assert changed.status_code == 200
         assert not env[0].atomic(lambda tx: tx.get("connections", "release-probe"))["enabled"]
+
+
+async def test_semantic_definition_admin_workflow(env):
+    store = env[0]
+    view = "demo-project.sales.orders"
+    config = {"kind": "bigquery", "enabled": True, "acl_state": "verified", "scope_revision": 1,
+              "free_account": "free", "views": [view], "published_views": [view]}
+    store.atomic(lambda tx: tx.put("connections", "sales", config))
+    doc = {"schema_version": "2.0", "scope": "resource", "connection_id": "sales",
+           "target": {"kind": "bigquery_view", "external_id": view}, "grain": "注文1件", "keys": ["id"],
+           "metrics": [{"id": "sales", "meaning": "税抜売上", "field": "amount", "aggregation": "sum",
+                        "unit": "JPY", "effective_period": {"start": "2026-01-01", "end": None}}]}
+    async with browser(env) as c:
+        versions = BASE + "/definition-versions"
+        invalid = await c.post(versions, json={**doc, "unexpected": True}, headers=headers(env))
+        assert invalid.status_code == 400, invalid.text
+        nested = await c.post(versions, json={**doc, "target": {**doc["target"], "unexpected": True}},
+                              headers=headers(env))
+        assert nested.status_code == 400, nested.text
+        assert nested.json()["error"]["details"][0]["json_pointer"] == "/target"
+        first = await c.post(versions, json=doc, headers=headers(env))
+        assert first.status_code == 201, first.text
+        stream = first.json()["data"]["stream_key"]
+        version = first.json()["data"]["version_id"]
+        assert (await c.get(BASE + "/semantic-streams")).json()["data"]["semantic_streams"] == [{
+            "stream_key": stream, "scope": "resource", "connection_id": "sales", "target": doc["target"]}]
+        assert (await c.get(versions + "/" + version)).json()["data"]["document"] == doc
+        preview = await c.get(versions + "/" + version + "/preview", params={"expected_revision": 0})
+        assert preview.json()["data"]["target"] == doc["target"]
+        assert preview.json()["data"]["entry_count"] == 1
+        assert preview.json()["data"]["warnings"] == []
+        path = BASE + "/definition-streams/" + stream + "/publications"
+        publish = {"version_id": version, "expected_revision": 0, "action": "publish"}
+        assert (await c.post(path, json=publish, headers=headers(env))).status_code == 200
+        assert (await c.post(path, json=publish, headers=headers(env))).status_code == 409
+        listing = (await c.get(versions, params={"stream_key": stream})).json()["data"]
+        assert listing["current_version_id"] == version
+        assert listing["definition_versions"][0]["published_before"] is True
+        history = (await c.get(path)).json()["data"]
+        assert history["publications"][0]["version_id"] == version
+        assert history["publication_revision"] == 1
+        conn_doc = {"schema_version": "2.0", "scope": "connection", "connection_id": "sales",
+                    "defaults": {"currency": "JPY"}}
+        other = await c.post(versions, json=conn_doc, headers=headers(env))
+        assert other.status_code == 201, other.text
+        first_page = (await c.get(BASE + "/semantic-streams", params={"page_size": 1})).json()["data"]
+        second_page = (await c.get(BASE + "/semantic-streams", params={
+            "page_size": 1, "page_token": first_page["next_page_token"]})).json()["data"]
+        assert second_page["next_page_token"] is None
+        assert {p["semantic_streams"][0]["stream_key"] for p in (first_page, second_page)} == {
+            stream, other.json()["data"]["stream_key"]}
+        store.atomic(lambda tx: tx.put("connections", "sales", {**config, "enabled": False}))
+        assert (await c.get(BASE + "/semantic-streams")).json()["data"]["semantic_streams"] == []
+        assert (await c.get(path)).status_code == 404

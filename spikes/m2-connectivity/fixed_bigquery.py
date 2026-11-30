@@ -89,9 +89,9 @@ class BigQueryCatalog:
         return 'sql.submit', '1'
 
     def lookup(self, tx, cid, *, key):
-        if key in {'list_resources', 'resources.search'}:
-            return self.common(tx, cid)
-        return self.operations(tx, cid, key=key)
+        if key == 'sql.submit' or key.startswith('query.'):
+            return self.operations(tx, cid, key=key)
+        return self.common(tx, cid)
 
     def __call__(self, tx, cid):
         yield from self.common(tx, cid)
@@ -102,15 +102,17 @@ class BigQueryCatalog:
         # Digests are stable across renames and map to Firestore document keys.
         cursor = args.get('cursor', '')
         after = None
+        common = list(self.common(tx, cid))
+        common_cursors = {'common:' + op.key for op in common}
         if cursor.startswith('query:') and re.fullmatch(r'[0-9a-f]{64}', cursor[6:]):
             after = cursor[6:]
-        elif cursor not in {'', 'common:list_resources', 'common:resources.search', 'common:sql.submit'}:
+        elif cursor and cursor != 'common:sql.submit' and cursor not in common_cursors:
             raise ToolFailure('INVALID_ARGUMENT')
         limit = args.get('limit', 25)
         needle = args.get('query', '').casefold()
         def candidates():
             if after is None:
-                for op in self.common(tx, cid):
+                for op in sorted(common, key=lambda op: op.key):
                     marker = 'common:' + op.key
                     if marker > cursor:
                         yield marker, op

@@ -261,6 +261,105 @@ curl -sS -o /dev/null -w '%{http_code}\n' -X POST "$ORIGIN/internal/audit-flush"
 }
 ```
 
+### BigQueryのセマンティック定義を登録する
+
+接続共通の既定値、公開ビュー、公開定型SQLのうち必要な対象から始める。管理画面の「定義書」でJSONを1件ずつ取り込み、対象と公開中の版との差分を確認して公開する。ファイルはUTF-8で1対象につき1件、最大256 KiB。公開対象のIDは接続・リソース一覧と操作カタログで確認する。
+
+- **接続**の `connection_id` は登録済みの接続ID。
+- **ビュー**の `target.external_id` は公開ビューの完全修飾名。粒度、キー、日付列、指標の列と集計方法を実データに合わせる。
+- **定型SQL**の `target.external_id` はカタログにある操作名から `query.` を除いたID。`target.version` はカタログの現行版を使い、`parameters` を実行引数と一致させる。
+
+接続共通の例。
+
+```json
+{
+  "schema_version": "2.0",
+  "scope": "connection",
+  "connection_id": "sales",
+  "defaults": {
+    "time_zone": "Asia/Tokyo",
+    "currency": "JPY"
+  }
+}
+```
+
+公開ビューの例。
+
+```json
+{
+  "schema_version": "2.0",
+  "scope": "resource",
+  "connection_id": "sales",
+  "target": {
+    "kind": "bigquery_view",
+    "external_id": "demo-project.sales.items"
+  },
+  "grain": "注文明細1件",
+  "keys": [
+    "order_id",
+    "line_id"
+  ],
+  "date_field": "order_date",
+  "dimensions": [
+    "product_id"
+  ],
+  "metrics": [
+    {
+      "id": "product_sales",
+      "meaning": "商品別税抜売上",
+      "field": "line_amount",
+      "aggregation": "sum",
+      "unit": "JPY",
+      "effective_period": {
+        "start": "2026-01-01",
+        "end": null
+      }
+    }
+  ]
+}
+```
+
+公開定型SQLの例。版 `2` は仮の値。
+
+```json
+{
+  "schema_version": "2.0",
+  "scope": "resource",
+  "connection_id": "sales",
+  "target": {
+    "kind": "bigquery_query",
+    "external_id": "product_sales",
+    "version": "2"
+  },
+  "grain": "商品1件・指定期間",
+  "keys": [
+    "product_id"
+  ],
+  "parameters": {
+    "start_date": "DATE",
+    "end_date": "DATE"
+  },
+  "dimensions": [
+    "product_id"
+  ],
+  "metrics": [
+    {
+      "id": "product_sales",
+      "meaning": "指定期間の各商品の税抜売上。注文日で両端を含む。",
+      "field": "sales_jpy",
+      "aggregation": "sum",
+      "unit": "JPY",
+      "effective_period": {
+        "start": "2026-01-01",
+        "end": null
+      }
+    }
+  ]
+}
+```
+
+公開後は、この接続の操作カタログから `semantic_context.get` を検索して版 `1` で実行する。接続だけを確認する場合の引数は `{}`。公開ビューの定義を読む場合は、例えば `{"target":{"kind":"bigquery_view","external_id":"demo-project.sales.items"}}` を渡す。レスポンスの `data.resource.version_id` が管理画面の公開版と一致し、粒度、指標の列、集計方法が意図どおりか確認する。一般利用者から非公開対象を参照できないことも確認する。
+
 ## 運用と復元
 
 - 配送を確認するには、Logs Explorerで `log_id("ga4-bridge-audit-<環境UUID>")` と `jsonPayload.operation_id` を使って絞る。受理と終了の `outcome` を確認する。未着ならFirestoreの対象環境にある `operations` と `audit_outbox` を確認し、SchedulerのOIDC audience、実行SA、Logging権限、sinkを順に照合する。監査配送の保持は90日。

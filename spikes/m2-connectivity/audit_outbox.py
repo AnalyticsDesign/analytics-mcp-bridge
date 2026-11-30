@@ -16,7 +16,7 @@ import requests
 LOG_NAME = "projects/example-project/logs/ga4-bridge-audit"
 LOGGING_URL = "https://logging.googleapis.com/v2/entries:write"
 MCP_ACTIONS = {"bridge_search_operations", "bridge_run_operation", "bridge_get_result", "bridge_list_connections", "bridge_search_resources", "bigquery_search_queries", "bigquery_run_query", "bigquery_submit", "bigquery_results", "bridge_list_resources", "bridge_get_context", "ga4_get_property", "ga4_run_report", "ga4_run_realtime_report", "ga4_list_key_events", "ga4_get_custom_definitions", "ga4_list_observed_events"}
-ADMIN_ACTIONS = {"company_update", "query_draft", "query_publish", "query_preview", "connection_update", "user_invite", "user_update", "binding_approve", "binding_reject", "definition_import", "definition_publish", "definition_rollback", "definition_unpublish", "resource_update", "bootstrap_resource", "inventory_save", "recovery_reset"}
+ADMIN_ACTIONS = {"company_update", "query_draft", "query_publish", "query_unpublish", "query_preview", "connection_update", "user_invite", "user_update", "binding_approve", "binding_reject", "definition_import", "definition_publish", "definition_rollback", "definition_unpublish", "resource_update", "bootstrap_resource", "inventory_save", "recovery_reset"}
 ERROR_CODES = {"VERSION_UNAVAILABLE", "OPERATION_UNAVAILABLE", "RESOURCE_NOT_ALLOWED", "UPSTREAM_PERMISSION_DENIED", "UPSTREAM_UNAUTHENTICATED", "RATE_LIMITED", "UPSTREAM_QUOTA_EXCEEDED", "UPSTREAM_UNAVAILABLE", "DEADLINE_EXCEEDED", "STORE_UNAVAILABLE", "AUDIT_UNAVAILABLE", "RESULT_TOO_LARGE", "INVALID_ARGUMENT", "UPSTREAM_INVALID_ARGUMENT"}
 CHANGED_FIELDS = {"enabled", "role", "status", "display_name", "published", "definition", "revision"}
 _REQUIRED = {"event_id", "operation_id", "actor_id", "action", "outcome", "timestamp"}
@@ -67,7 +67,15 @@ def validate_event(event):
             if key in event and (type(event[key]) is not int or not (0 if key == "duration_ms" else 1) <= event[key] <= 2**53-1): raise ValueError
         if "target_id" in event:
             target = event["target_id"]
-            if not isinstance(target, str) or not (_uuid(target) or target == "company" or (event["action"] in {"company_update", "connection_update", "query_draft", "query_publish", "query_preview"} and re.fullmatch("[a-z][a-z0-9_-]{0,62}", target)) or re.fullmatch(r"(?:ga4-main:ga4_property:)?" + _DIGITS, target)): raise ValueError
+            if not isinstance(target, str): raise ValueError
+            action = event["action"]
+            connection_action = action in {"company_update", "connection_update", "query_draft",
+                                           "query_publish", "query_unpublish", "query_preview"}
+            if not (_uuid(target) or target == "company"
+                    or re.fullmatch(r"(?:ga4-main:ga4_property:)?" + _DIGITS, target)
+                    or (connection_action and re.fullmatch(r"[a-z][a-z0-9_-]{0,62}", target))
+                    or (action.startswith("definition_") and re.fullmatch(r"semantic:[0-9a-f]{64}", target))):
+                raise ValueError
         if "changed_fields" in event:
             fields = event["changed_fields"]
             if type(fields) is not list or not all(isinstance(field, str) for field in fields) or len(fields) != len(set(fields)) or not set(fields) <= CHANGED_FIELDS: raise ValueError

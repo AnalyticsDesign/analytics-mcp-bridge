@@ -81,6 +81,18 @@ class SavedQueries:
         tx.put("bq_queries", key, row)
         return row
 
+    @staticmethod
+    def unpublish(tx, connection, query_id, expected, actor):
+        key = _key(connection, query_id)
+        row = tx.get("bq_queries", key)
+        if not row or row["revision"] != expected or not row.get("published_version"):
+            raise ToolFailure("REVISION_CONFLICT")
+        from definition_store import clear_semantic_resource_tx
+        clear_semantic_resource_tx(tx, actor, connection, "bigquery_query", query_id)
+        row.update(published_version=None, revision=expected + 1)
+        tx.put("bq_queries", key, row)
+        return row
+
     def resolve(self, connection, query_id, values, *, draft=False):
         return self.store.atomic(lambda tx: self.resolve_tx(tx, connection, query_id, values, draft=draft))
 

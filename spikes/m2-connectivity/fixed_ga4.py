@@ -3,7 +3,7 @@ from dataclasses import replace
 from functools import partial
 
 from definition_store import DefinitionStore
-from fixed_catalog import Operation
+from fixed_catalog import Operation, inline_snapshot
 from ga4_connector import context_result
 from operation_store import property_key, published_property
 from tool_contracts import ToolContracts, ToolFailure
@@ -33,10 +33,6 @@ def _inline(value):
         raise ToolFailure(error["code"], details=error.get("details", ()), retry_after=error.get("retry_after_seconds"))
     return {"status": "partial" if value["status"] == "partial" else "complete", "data": value["data"],
             "warnings": [item["code"] + ": " + item["message"] for item in value["warnings"]]}
-
-
-async def _snapshot(value, receipt, arguments, request_key):
-    return value
 
 
 def ga4_operations(store, connector, provider):
@@ -74,7 +70,7 @@ def ga4_operations(store, connector, provider):
             pid = property_key(arguments["property_id"]) if "property_id" in arguments else None
             bound = replace(op, property_id=pid)
             if snapshot is not None:
-                bound = replace(bound, run=partial(_snapshot, snapshot(tx, arguments)))
+                bound = replace(bound, run=partial(inline_snapshot, snapshot(tx, arguments)))
             return bound
 
         op = Operation(key, "1", description, args_schema, example, result, "inline",

@@ -2,7 +2,8 @@
 import asyncio
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from functools import partial
 from typing import Callable
 from uuid import UUID
 
@@ -10,6 +11,8 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 from bigquery_queries import _key as saved_query_key
 from company_resources import CompanyResources, RELEASE_PROBE_ID
+from definition_store import DefinitionStore
+from semantic_definitions import semantic_target_schema
 from tool_contracts import ToolFailure
 
 
@@ -66,6 +69,10 @@ def _page(items, args, field, sort_key):
                      key=sort_key)
     page = matched[:limit]
     return {field: page, 'next_cursor': sort_key(page[-1]) if len(matched) > limit else None}
+
+
+async def inline_snapshot(value, receipt, arguments, request_key):
+    return value
 
 
 def latest_attempt(tx, root):
@@ -196,7 +203,11 @@ class FixedCatalog:
 def product_catalog(store, connector, provider, bigquery):
     """Install the shared resource reader. Data adapters register their own operations."""
 
-    def common(tx, cid):
+    definitions = DefinitionStore()
+    semantic_schema = {"type": "object", "properties": {"target": semantic_target_schema()},
+                       "additionalProperties": False}
+
+    def common(tx, cid, *, semantic_enabled=True):
         async def read_resources(receipt, args, request_key):
             def current(transaction):
                 return [row for row in CompanyResources.published(transaction) if row['connection_id'] == cid]
@@ -228,10 +239,29 @@ def product_catalog(store, connector, provider, bigquery):
                         'Published resource identifiers for this connection.', 'inline', search_resources,
                         aliases=('会社', '未分類'))
 
+        if not semantic_enabled:
+            return
+
+        def bind_semantic(transaction, arguments):
+            # Resolve the target, its references and all pointers in the admission transaction.
+            target = arguments.get("target")
+            result = definitions.read_semantic(transaction, cid, target)
+            pid = target["external_id"].removeprefix("properties/") if target and target["kind"] == "ga4_property" else None
+            return replace(semantic, property_id=pid, run=partial(inline_snapshot, result))
+
+        semantic = Operation("semantic_context.get", "1",
+                             "Read published company and connection definitions. Supply a published target for "
+                             "resource grain, keys, metric aggregation and effective dates. Use the catalog version "
+                             "of query.<id> for a saved query target.",
+                             semantic_schema, {}, "Published definitions, version metadata and missing-scope warnings.",
+                             "inline", inline_snapshot, bind=bind_semantic,
+                             aliases=("業務定義", "セマンティック", "指標", "粒度", "集計方法"))
+        yield semantic
+
     from fixed_ga4 import ga4_operations
     ga4 = ga4_operations(store, connector, provider)
     def ga4_catalog(tx, cid):
-        yield from common(tx, cid)
+        yield from common(tx, cid, semantic_enabled=cid == "ga4-main")
         yield from ga4(tx, cid)
 
     providers = {'ga4': ga4_catalog}

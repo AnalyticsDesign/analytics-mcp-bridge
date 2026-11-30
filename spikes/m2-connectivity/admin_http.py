@@ -100,6 +100,7 @@ def _safe(endpoint):
             code,status={'RESOURCE_NOT_ALLOWED':('RESOURCE_NOT_ALLOWED',404),'REVISION_CONFLICT':('REVISION_CONFLICT',409),
                 'DOCUMENT_TOO_LARGE':('DOCUMENT_TOO_LARGE',413),'INVALID_DEFINITION':('INVALID_DEFINITION',422),
                 'INVALID_ARGUMENT':('INVALID_ARGUMENT',422),'INVALID_PUBLICATION':('INVALID_PUBLICATION',422),'ROLLBACK_NOT_ALLOWED':('ROLLBACK_NOT_ALLOWED',422),
+                'VERSION_UNAVAILABLE':('VERSION_UNAVAILABLE',409),
                 'UPSTREAM_INVALID_ARGUMENT':('UPSTREAM_INVALID_ARGUMENT',422),
                 'UPSTREAM_PERMISSION_DENIED':('UPSTREAM_PERMISSION_DENIED',403),
                 'UPSTREAM_UNAVAILABLE':('UPSTREAM_UNAVAILABLE',503)}.get(exc.code,('STORE_UNAVAILABLE',503))
@@ -109,20 +110,23 @@ def _safe(endpoint):
     return wrapped
 
 
-def _definition_issues(errors):
+def _definition_issues(errors, root_schema):
     for error in errors:
         if error.validator == 'oneOf' and isinstance(error.instance,dict):
             # 定義書の種類と項目の種類を識別し、不一致の別schemaを診断から外す。
             matching=set()
             for index,schema in enumerate(error.validator_value):
-                for field in ('document_kind','kind'):
+                ref = schema.get('$ref', '')
+                if ref.startswith('#/$defs/'):
+                    schema = root_schema['$defs'][ref.removeprefix('#/$defs/')]
+                for field in ('document_kind','scope','kind'):
                     constant=schema.get('properties',{}).get(field,{}).get('const')
                     if constant is not None and constant==error.instance.get(field):
                         matching.add(index)
                         break
             if matching:
                 yield from _definition_issues(
-                    child for child in error.context if child.relative_schema_path[0] in matching)
+                    (child for child in error.context if child.relative_schema_path[0] in matching), root_schema)
                 continue
         yield error
 
@@ -272,6 +276,12 @@ def admin_routes(executor,definitions,*,resource_reader=None,candidate_reader=No
             version, revision = _uuid(body["version"]), _revision(body)
             apply = lambda tx, actor: SavedQueries.publish(tx, connection, query_id, revision, version)
             return await mutate(request, body, apply, "query_publish", event_target=connection)
+        if action == "unpublish":
+            _shape(body, {"expected_revision"})
+            revision = _revision(body)
+            def unpublish(tx, actor):
+                return SavedQueries.unpublish(tx, connection, query_id, revision, actor)
+            return await mutate(request, body, unpublish, "query_unpublish", event_target=connection)
         if action != "preview" or query_previewer is None:
             raise AdminError("NOT_FOUND", 404)
         _shape(body, {"version", "values"}, {"version", "values"})
@@ -355,7 +365,7 @@ def admin_routes(executor,definitions,*,resource_reader=None,candidate_reader=No
         observed = await view_reconciler(row, change["view"], change["publish"], authorize)
 
         def complete(tx, actor):
-            BigQueryPublication.finish_tx(tx, key, applied["operation_id"], observed)
+            BigQueryPublication.finish_tx(tx, key, applied["operation_id"], observed, actor_id=actor)
             return dto(config(tx))
 
         return await mutate(request, body, complete, "connection_update", event_target=key)
@@ -500,6 +510,21 @@ def admin_routes(executor,definitions,*,resource_reader=None,candidate_reader=No
         return await mutate(request,body,apply,'resource_update',('published',),event_target=pid)
 
     @_safe
+    async def semantic_streams(request):
+        def listing(tx, actor):
+            def dto(key, row):
+                stream = "semantic:" + key
+                try:
+                    definitions._require_stream(tx, stream)
+                except ToolFailure as exc:
+                    if exc.code == "RESOURCE_NOT_ALLOWED":
+                        return None
+                    raise
+                return {"stream_key": stream, **{field: row[field] for field in ("scope", "connection_id", "target")}}
+            return page(request, tx, actor, "semantic_streams", "semantic_streams", dto)
+        return success(await read(request, listing))
+
+    @_safe
     async def import_definition(request):
         if request.method=='GET':
             def listing(tx,actor):
@@ -515,7 +540,8 @@ def admin_routes(executor,definitions,*,resource_reader=None,candidate_reader=No
             return success(await read(request,listing))
         await read(request,lambda tx,actor:None)
         body,raw=await _body(request)
-        errors=list(_definition_issues(definitions.validator.iter_errors(body)))
+        validator = definitions.validator_for(body)
+        errors=list(_definition_issues(validator.iter_errors(body), validator.schema))
         if errors:
             unknown=any(error.validator=='additionalProperties' for error in errors)
             raise AdminError('INVALID_ARGUMENT' if unknown else 'INVALID_DEFINITION',400 if unknown else 422,
@@ -550,7 +576,7 @@ def admin_routes(executor,definitions,*,resource_reader=None,candidate_reader=No
             return definitions.preview_tx(tx,version_id,row['stream_key'],int(query['expected_revision']))
         preview,document=await read(request,fetch)
         metadata=None
-        if preview_reader is not None and preview['target'] and any(
+        if preview_reader is not None and document.get('document_kind') == 'resource' and any(
                 item['kind']!='event' for item in document.get('definitions',[])):
             pid=preview['target']['external_id'].removeprefix('properties/')
             try: metadata=await preview_reader(pid)
@@ -636,6 +662,7 @@ def admin_routes(executor,definitions,*,resource_reader=None,candidate_reader=No
         Route(BASE+'/users',users,methods=['GET','POST']),Route(BASE+'/users/{id}',update_user,methods=['PATCH']),
         Route(BASE+'/identity-bindings',bindings),Route(BASE+'/identity-bindings/{id}/{decision}',binding_change,methods=['POST']),
         Route(BASE+'/resource-candidates',resource_candidates), Route(BASE+'/resources',resources),Route(BASE+'/resources/ga4-main/ga4_property/{property_id}',resource_change,methods=['PUT']),
+        Route(BASE+'/semantic-streams',semantic_streams),
         Route(BASE+'/definition-versions',import_definition,methods=['GET','POST']),Route(BASE+'/definition-versions/{id}',definition),
         Route(BASE+'/definition-versions/{id}/preview',definition_preview),
         Route(BASE+'/definition-streams/{stream_key}/publications',publications,methods=['GET','POST']),

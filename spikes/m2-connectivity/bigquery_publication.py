@@ -30,7 +30,7 @@ class BigQueryPublication:
         self.store.atomic(lambda tx: self.finish_tx(tx, connection_id, operation_id, observed))
 
     @staticmethod
-    def finish_tx(tx, connection_id, operation_id, observed):
+    def finish_tx(tx, connection_id, operation_id, observed, *, actor_id=None):
         row = tx.get("connections", connection_id) or {}
         change = row.get("pending_change", {})
         if row.get("acl_state") != "pending" or change.get("operation_id") != operation_id:
@@ -41,6 +41,8 @@ class BigQueryPublication:
         if observed:
             views.add(change["view"])
         else:
+            from definition_store import clear_semantic_resource_tx
+            clear_semantic_resource_tx(tx, actor_id or operation_id, connection_id, "bigquery_view", change["view"])
             views.discard(change["view"])
         row["last_change"] = change
         del row["pending_change"]

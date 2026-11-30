@@ -1,4 +1,4 @@
-# repo root を build context にする。tag/digest の検証記録は image-lock.json。
+# リポジトリルートをビルドコンテキストにする。
 FROM --platform=linux/amd64 ghcr.io/astral-sh/uv:0.12.17@sha256:1194b357d63b7bea6c121d8eef5d08d29c26ffbcfc64ec5ebcefd642ea759edb AS uv
 
 FROM --platform=linux/amd64 docker.io/library/python:3.12.13-slim-bookworm@sha256:6e13e65c55e33adf203d77ee371cf8bf5d81bd4902ef07565721f46bf44917af AS builder
@@ -32,7 +32,7 @@ ENV PYTHONPATH=/app/spikes/m2-connectivity
 COPY spikes/m2-connectivity/admin_http.py spikes/m2-connectivity/audit_auth.py \
     spikes/m2-connectivity/audit_maintenance.py spikes/m2-connectivity/audit_outbox.py \
     spikes/m2-connectivity/bridge_probe.py spikes/m2-connectivity/credential_provider.py \
-    spikes/m2-connectivity/definition_store.py spikes/m2-connectivity/execution_state.py \
+    spikes/m2-connectivity/definition_store.py spikes/m2-connectivity/semantic_definitions.py spikes/m2-connectivity/execution_state.py \
     spikes/m2-connectivity/firestore_probe.py spikes/m2-connectivity/ga4_admin.py \
     spikes/m2-connectivity/ga4_connector.py spikes/m2-connectivity/gateway_application.py \
     spikes/m2-connectivity/gateway_mcp.py spikes/m2-connectivity/google_oidc.py \

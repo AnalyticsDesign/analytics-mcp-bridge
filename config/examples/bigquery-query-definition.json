@@ -1,0 +1,34 @@
+{
+  "schema_version": "2.0",
+  "scope": "resource",
+  "connection_id": "sales",
+  "target": {
+    "kind": "bigquery_query",
+    "external_id": "product_sales",
+    "version": "2"
+  },
+  "grain": "商品1件・指定期間",
+  "keys": [
+    "product_id"
+  ],
+  "parameters": {
+    "start_date": "DATE",
+    "end_date": "DATE"
+  },
+  "dimensions": [
+    "product_id"
+  ],
+  "metrics": [
+    {
+      "id": "product_sales",
+      "meaning": "指定期間の各商品の税抜売上。注文日で両端を含む。",
+      "field": "sales_jpy",
+      "aggregation": "sum",
+      "unit": "JPY",
+      "effective_period": {
+        "start": "2026-01-01",
+        "end": null
+      }
+    }
+  ]
+}

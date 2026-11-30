@@ -1,7 +1,7 @@
 """検証済み不変定義版・公開pointer CAS。認可/監査は呼出し側txが包む。"""
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from functools import wraps
+from functools import cached_property, wraps
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -15,6 +15,8 @@ from referencing import Registry
 from referencing.exceptions import NoSuchResource
 import rfc8785
 
+from semantic_definitions import (descriptor, require_connection, require_document, require_target,
+                                  semantic_schema, semantic_stream, semantic_target_schema)
 from tool_contracts import ROOT, ToolFailure
 
 _MAX_BYTES = 256 * 1024
@@ -106,7 +108,23 @@ class DefinitionStore:
         Draft202012Validator.check_schema(schema)
         self.validator = Draft202012Validator(schema, format_checker=FormatChecker(),
                                                registry=Registry(retrieve=_no_external))
+        self.root = root
         self.now = now
+
+    @cached_property
+    def semantic_validator(self):
+        schema = semantic_schema(self.root)
+        Draft202012Validator.check_schema(schema)
+        return Draft202012Validator(schema, format_checker=FormatChecker(), registry=Registry(retrieve=_no_external))
+
+    @cached_property
+    def target_validator(self):
+        return Draft202012Validator(semantic_target_schema())
+
+    def validator_for(self, body):
+        if isinstance(body, dict) and body.get("schema_version") == "2.0":
+            return self.semantic_validator
+        return self.validator
 
     def parse(self, raw_bytes) -> ParsedDefinition:
         if not isinstance(raw_bytes, bytes):
@@ -127,10 +145,13 @@ class DefinitionStore:
                     raise ValueError("depth")
                 children = value.values() if isinstance(value, dict) else value if isinstance(value, list) else ()
                 pending.extend((child, depth + 1) for child in children if isinstance(child, (dict, list)))
-            if not self.validator.is_valid(document):
+            if not self.validator_for(document).is_valid(document):
                 raise ValueError("schema")
             self._semantics(document)
-            stream = ("company" if document["document_kind"] == "company" else
+            if document["schema_version"] == "2.0":
+                stream = semantic_stream(**descriptor(document))
+            else:
+                stream = ("company" if document["document_kind"] == "company" else
                       "ga4-main:ga4_property:" + document["target"]["external_id"].split("/")[1])
             canonical = rfc8785.dumps(document).decode("utf-8")
             return ParsedDefinition(document, stream, canonical, _hash(canonical))
@@ -143,7 +164,9 @@ class DefinitionStore:
 
     @staticmethod
     def _semantics(document):
-        entries = document.get("definitions", [])
+        semantic = document["schema_version"] == "2.0"
+        field = "metrics" if semantic else "definitions"
+        entries = document.get(field, [])
         seen = set()
         def invalid(code, pointer, message):
             raise DefinitionError("INVALID_DEFINITION", details=(
@@ -151,13 +174,15 @@ class DefinitionStore:
             ))
 
         for index, entry in enumerate(entries):
-            path = f"/definitions/{index}"
+            path = f"/{field}/{index}"
             if entry["id"] in seen:
                 invalid("DUPLICATE_ID", path + "/id", "定義のIDが文書内で重複しています。")
             seen.add(entry["id"])
             period = entry.get("effective_period", {})
             if period.get("end") is not None and period["start"] > period["end"]:
                 invalid("INVALID_PERIOD", path + "/effective_period/end", "終了日は開始日以降を指定してください。")
+            if semantic:
+                continue
             registration = entry["selector"].get("registration_name")
             if registration and not registration.startswith(document["target"]["external_id"] + "/"):
                 invalid("REGISTRATION_TARGET_MISMATCH", path + "/selector/registration_name",
@@ -181,6 +206,16 @@ class DefinitionStore:
 
     def _require_stream(self, tx, stream_key):
         if stream_key == "company":
+            return
+        if isinstance(stream_key, str) and re.fullmatch(r"semantic:[a-f0-9]{64}", stream_key):
+            info = tx.get("semantic_streams", stream_key.removeprefix("semantic:"))
+            if info is None:
+                raise DefinitionError("INVALID_PUBLICATION")
+            if semantic_stream(**info) != stream_key:
+                raise ToolFailure("STORE_UNAVAILABLE")
+            config = require_connection(tx, info["connection_id"])
+            if info["target"]:
+                require_target(tx, info["connection_id"], config, info["target"])
             return
         match = _STREAM.fullmatch(stream_key) if isinstance(stream_key, str) else None
         if not match:
@@ -223,7 +258,15 @@ class DefinitionStore:
         checked = self.parse(parsed.canonical_json.encode("utf-8"))
         if checked != parsed:
             raise DefinitionError("INVALID_DEFINITION")
-        self._require_stream(tx, checked.stream_key)
+        info = None
+        if checked.document["schema_version"] == "2.0":
+            require_document(tx, checked.document)
+            info = descriptor(checked.document)
+            existing_info = tx.get("semantic_streams", checked.stream_key.removeprefix("semantic:"))
+            if existing_info is not None and existing_info != info:
+                raise ToolFailure("STORE_UNAVAILABLE")
+        else:
+            self._require_stream(tx, checked.stream_key)
         pointer_key = _hash(checked.stream_key)
         existing = tx.get("definition_streams", pointer_key)
         self._pointer(tx, checked.stream_key)
@@ -233,6 +276,8 @@ class DefinitionStore:
         tx.put("definition_versions", version_id, {"canonical_json": checked.canonical_json,
             "stream_key": checked.stream_key, "content_sha256": checked.content_sha256,
             "created_at": created_at, "created_by": actor_id})
+        if info is not None and existing_info is None:
+            tx.put("semantic_streams", checked.stream_key.removeprefix("semantic:"), info)
         if existing is None:
             tx.put("definition_streams", pointer_key, {"current_version_id": None,
                    "publication_revision": 0, "published_at": None})
@@ -256,7 +301,9 @@ class DefinitionStore:
             row = tx.get("definition_versions", version_id)
             if not isinstance(row, dict) or row.get("stream_key") != stream_key:
                 raise DefinitionError("INVALID_PUBLICATION")
-            self._version(tx, version_id, stream_key)
+            document = self._version(tx, version_id, stream_key).document
+            if document["schema_version"] == "2.0":
+                require_document(tx, document)
             marker = tx.get("published_versions", marker_key)
             if marker is not None and (not isinstance(marker, dict) or marker.get("stream_key") != stream_key
                     or marker.get("version_id") != version_id or not _uuid(marker.get("publication_id"))
@@ -264,7 +311,12 @@ class DefinitionStore:
                 raise ToolFailure("STORE_UNAVAILABLE")
             if action == "rollback" and marker is None:
                 raise DefinitionError("ROLLBACK_NOT_ALLOWED")
-        publication_id, timestamp = str(uuid4()), self._timestamp()
+        return self._record_publication(tx, actor_id, stream_key, version_id, expected_revision, action,
+                                        marker_key if marker is None else None, self._timestamp())
+
+    @staticmethod
+    def _record_publication(tx, actor_id, stream_key, version_id, expected_revision, action, marker_key, timestamp):
+        publication_id = str(uuid4())
         if tx.get("publications", publication_id) is not None:
             raise ToolFailure("STORE_UNAVAILABLE")
         revision = expected_revision + 1
@@ -273,7 +325,7 @@ class DefinitionStore:
         tx.put("publications", publication_id, publication)
         tx.put("definition_streams", _hash(stream_key), {"current_version_id": version_id,
                "publication_revision": revision, "published_at": timestamp})
-        if marker_key is not None and marker is None:
+        if marker_key is not None:
             tx.put("published_versions", marker_key, {"stream_key": stream_key, "version_id": version_id,
                    "publication_id": publication_id, "published_at": timestamp})
         return {"publication_id": publication_id, "version_id": version_id,
@@ -289,10 +341,12 @@ class DefinitionStore:
         current_id = pointer["current_version_id"]
         current = self._version(tx, current_id, stream_key).document if current_id is not None else {}
         return {"base_revision": expected_revision, "target": proposed.get("target"),
-                "entry_count": len(proposed.get("definitions", [])), **_definition_diff(current, proposed),
+                "entry_count": len(proposed.get("metrics", proposed.get("definitions", []))), **_definition_diff(current, proposed),
                 "warnings": self._warnings(proposed)}, proposed
 
     def preview_warnings(self, document, metadata):
+        if document.get("schema_version") == "2.0":
+            return []
         warnings = []
 
         def add(code, pointer, message):
@@ -372,8 +426,51 @@ class DefinitionStore:
                 "document": self._version(tx, version_id, stream).document}
         return result
 
+    @_guard_store
+    def read_semantic(self, tx, cid, target=None):
+        config = require_connection(tx, cid)
+        streams = {"company": "company", "connection": semantic_stream("connection", cid)}
+        if target is not None:
+            if not self.target_validator.is_valid(target):
+                raise ToolFailure("INVALID_ARGUMENT")
+            require_target(tx, cid, config, target)
+            streams["resource"] = ("ga4-main:ga4_property:" + target["external_id"].split("/")[1]
+                                   if target["kind"] == "ga4_property" else semantic_stream("resource", cid, target))
+        warnings, data = [], {}
+        for slot, stream in streams.items():
+            pointer = self._pointer(tx, stream)
+            vid = pointer["current_version_id"]
+            data[slot] = None
+            if vid is None:
+                warnings.append(slot.upper() + "_NOT_CONFIGURED")
+                continue
+            document = self._version(tx, vid, stream).document
+            if slot == "resource" and document["schema_version"] == "2.0":
+                if target["kind"] == "bigquery_query" and document["target"]["version"] != target["version"]:
+                    warnings.append("QUERY_VERSION_MISMATCH")
+                    continue
+                require_document(tx, document)
+            data[slot] = {"version_id": vid, "publication_revision": pointer["publication_revision"],
+                          "published_at": pointer["published_at"], "document": document}
+            if any(w["code"] == "OVERLAPPING_PERIODS" for w in self._warnings(document)):
+                warnings.append("OVERLAPPING_PERIODS")
+        data["context_status"] = "ok" if any(data.values()) else "not_configured"
+        return {"status": "complete", "warnings": warnings, "data": data}
+
     @staticmethod
     def _warnings(document):
+        if document.get("scope") == "resource":
+            groups, warnings = {}, []
+            for i, metric in enumerate(document["metrics"]):
+                key = ((metric["field"],) if "field" in metric else (metric["numerator"], metric["denominator"]))
+                period = metric["effective_period"]
+                start, end = period["start"], period["end"] or "9999-12-31"
+                ranges = groups.setdefault(key, [])
+                if any(start <= e and s <= end for s, e in ranges) and len(warnings) < 20:
+                    warnings.append({"code": "OVERLAPPING_PERIODS", "json_pointer": f"/metrics/{i}",
+                                     "message": "同じ列の指標に重複する適用期間があります。"})
+                ranges.append((start, end))
+            return warnings
         if document.get("document_kind") != "resource":
             return []
         entries = document["definitions"]
@@ -396,3 +493,14 @@ class DefinitionStore:
                 warnings.append({"code": "OVERLAPPING_PERIODS", "json_pointer": f"/definitions/{index}",
                                  "message": "Definitions for the same selector have overlapping effective periods."})
         return warnings
+
+@_guard_store
+def clear_semantic_resource_tx(tx, actor_id, connection_id, kind, external_id):
+    """Clear the resource pointer in the same transaction as explicit ledger unpublication."""
+    stream = semantic_stream("resource", connection_id, {"kind": kind, "external_id": external_id})
+    pointer = DefinitionStore._pointer(tx, stream)
+    if pointer["current_version_id"] is None:
+        return
+    timestamp = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    return DefinitionStore._record_publication(tx, actor_id, stream, None, pointer["publication_revision"],
+                                               "unpublish", None, timestamp)

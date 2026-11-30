@@ -331,10 +331,131 @@ async def test_catalog_pages_resume_at_saved_query_index(bq):
                 keys.extend(op["operation_key"] for op in page["operations"])
                 if not page["next_cursor"]:
                     return keys
-                assert cursor.get("cursor") != page["next_cursor"] and len(keys) <= 7
+                assert cursor.get("cursor") != page["next_cursor"] and len(keys) <= 8
                 cursor = {"cursor": page["next_cursor"]}
         saved = {"query." + key for key in ("east", "west", "north", "sales-total")}
         all_keys = await pages()
-        assert len(all_keys) == 7
-        assert set(all_keys) == saved | {"sql.submit", "list_resources", "resources.search"}
+        assert len(all_keys) == 8
+        assert set(all_keys) == saved | {"sql.submit", "list_resources", "resources.search", "semantic_context.get"}
         assert set(await pages(query="Monthly")) == saved
+
+
+def semantic_run(target=None, *, cid="sales"):
+    return {"connection_id": cid, "operation_key": "semantic_context.get", "version": "1",
+            "arguments": {"target": target} if target else {}}
+
+
+async def test_semantic_view_grain_period_and_ratio_via_fixed_mcp(bq):
+    from collections import defaultdict
+    from definition_store import DefinitionStore
+    from test_definition_store import imported, published
+
+    definitions = (DefinitionStore(now=bq.clock), bq.store)
+    target = {"kind": "bigquery_view", "external_id": VIEW}
+    period = {"start": "2026-10-01", "end": "2026-10-31"}
+    doc = {"schema_version": "2.0", "scope": "resource", **SCOPE, "target": target,
+           "grain": "注文の明細1行", "keys": ["order_id", "line_id"], "dimensions": ["product_id"],
+           "date_field": "order_date", "metrics": [
+               {"id": "product_sales", "meaning": "明細の税抜金額", "field": "line_amount", "aggregation": "sum",
+                "unit": "JPY", "effective_period": period}]}
+    draft = imported(definitions, doc)
+
+    async with running(bq.build("fixed")) as url, client(url, bq) as session:
+        connections = (await call(session, "bridge_list_connections", {}))["connections"]
+        assert "sales" in {c["connection_id"] for c in connections}
+        operations = (await call(session, SEARCH, {**SCOPE, "query": "集計方法"}))["operations"]
+        assert [(op["operation_key"], op["version"], op["mode"]) for op in operations] == [
+            ("semantic_context.get", "1", "inline")]
+        resources = (await call(session, RUN, {**SCOPE, "operation_key": "list_resources",
+                                              "version": "1", "arguments": {}}))["data"]["resources"]
+        assert any(row["external_id"] == target["external_id"] for row in resources)
+        empty = await call(session, RUN, semantic_run(target))
+        assert empty["status"] == "complete" and empty["data"] == {
+            "context_status": "not_configured", "company": None, "connection": None, "resource": None}
+        assert set(empty["warnings"]) == {"COMPANY_NOT_CONFIGURED", "CONNECTION_NOT_CONFIGURED",
+                                          "RESOURCE_NOT_CONFIGURED"}
+        assert draft["version_id"] not in str(empty)
+        assert "resource" not in (await call(session, RUN, semantic_run()))["data"]
+        published(definitions, draft)
+        context = await call(session, RUN, semantic_run(target))
+        assert context["data"]["context_status"] == "ok" and context["data"]["resource"]["version_id"] == draft["version_id"]
+        details = context["data"]["resource"]["document"]
+        rows = [
+            {"order_id": 1, "line_id": 1, "product_id": "A", "order_date": "2026-10-31", "line_amount": 600, "order_amount": 1000},
+            {"order_id": 1, "line_id": 2, "product_id": "B", "order_date": "2026-10-31", "line_amount": 400, "order_amount": 1000},
+            {"order_id": 2, "line_id": 1, "product_id": "A", "order_date": "2026-11-01", "line_amount": 500, "order_amount": 500},
+        ]
+        metric = details["metrics"][0]
+        assert metric["aggregation"] == "sum"
+        totals = defaultdict(int)
+        for row in rows:
+            if metric["effective_period"]["start"] <= row[details["date_field"]] <= metric["effective_period"]["end"]:
+                totals[row[details["dimensions"][0]]] += row[metric["field"]]
+        assert totals == {"A": 600, "B": 400} and sum(totals.values()) == 1000
+        other = await call(session, RUN, semantic_run(target, cid="other"))
+        assert other["data"]["resource"] is None
+
+        daily_view = VIEW + "_daily"
+        bq.store.atomic(lambda tx: tx.put("connections", "sales", {**CFG, "published_views": [VIEW, daily_view]}))
+        daily = {**doc, "grain": "集計日1日", "keys": ["order_date"], "dimensions": [],
+                 "target": {**target, "external_id": daily_view}, "metrics": [
+                     {"id": "aov", "meaning": "期間平均注文単価", "aggregation": "ratio_of_sums",
+                      "numerator": "sales", "denominator": "orders", "unit": "JPY", "effective_period": period}]}
+        published(definitions, imported(definitions, daily))
+        context = await call(session, RUN, semantic_run(daily["target"]))
+        metric = context["data"]["resource"]["document"]["metrics"][0]
+        assert metric["aggregation"] == "ratio_of_sums"
+        days = [{"sales": 100, "orders": 1}, {"sales": 900, "orders": 3}]
+        assert sum(d[metric["numerator"]] for d in days) / sum(d[metric["denominator"]] for d in days) == 250
+        await denied(session, RUN, {**semantic_run(), "arguments": {"extra": 1}}, "INVALID_ARGUMENT")
+        bq.store.atomic(lambda tx: tx.put("connections", "sales", {**CFG, "acl_state": "pending"}))
+        await denied(session, RUN, semantic_run(target), "RESOURCE_NOT_ALLOWED")
+        assert not bq.rest.jobs
+
+
+async def test_semantic_saved_query_requires_current_catalog_version(bq):
+    from definition_store import DefinitionStore
+    from test_definition_store import imported, published
+
+    definitions = (DefinitionStore(now=bq.clock), bq.store)
+    async with running(bq.build("fixed")) as url, client(url, bq) as session:
+        async def discover():
+            return (await call(session, SEARCH, {**SCOPE, "query": "query.sales-total"}))["operations"][0]
+        op = await discover()
+        target = {"kind": "bigquery_query", "external_id": op["operation_key"].removeprefix("query."),
+                  "version": op["version"]}
+        doc = {"schema_version": "2.0", "scope": "resource", **SCOPE, "target": target, "grain": "集計1行",
+               "keys": [], "parameters": TYPES, "metrics": []}
+        published(definitions, imported(definitions, doc))
+        first = await call(session, RUN, semantic_run(target))
+        assert first["data"]["resource"]["document"] == doc
+        publish(bq.store, revision=2)
+        await denied(session, RUN, semantic_run(target), "VERSION_UNAVAILABLE")
+        current = await discover()
+        assert current["version"] != target["version"]
+        changed = await call(session, RUN, semantic_run({**target, "version": current["version"]}))
+        assert "QUERY_VERSION_MISMATCH" in changed["warnings"]
+        assert changed["data"]["resource"] is None and changed["data"]["context_status"] == "not_configured"
+        assert op["version"] not in str(changed)
+        assert not bq.rest.jobs
+
+
+async def test_semantic_composed_result_size_limit_is_atomic(bq, monkeypatch):
+    from definition_store import DefinitionStore
+    from test_definition_store import imported, published
+    from test_gateway_mcp import company
+
+    definitions = (DefinitionStore(now=bq.clock), bq.store)
+    doc = company("Synthetic company")["document"]
+    doc["company"]["business_context"] = "PRIVATE_MARKER " * 240
+    published(definitions, imported(definitions, doc))
+    # Exercise the same serialized MCP size gate with a smaller fixture payload.
+    monkeypatch.setattr("gateway_mcp.MAX_RESULT_BYTES", 6000)
+    async with running(bq.build("fixed")) as url, client(url, bq) as session:
+        response = await session.call_tool(RUN, semantic_run())
+        assert response.is_error and "RESULT_TOO_LARGE" in response.content[0].text
+        assert response.structured_content is None and "PRIVATE_MARKER" not in response.content[0].text
+        runs = [row for (bucket, _), row in bq.store.docs.items()
+                if bucket == "operations" and row.get("operation_key") == "semantic_context.get"]
+        assert runs and all(not row.get("result_ref") and not row.get("has_result") for row in runs)
+        assert not bq.rest.jobs

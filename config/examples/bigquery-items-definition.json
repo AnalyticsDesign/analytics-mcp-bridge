@@ -1,0 +1,31 @@
+{
+  "schema_version": "2.0",
+  "scope": "resource",
+  "connection_id": "sales",
+  "target": {
+    "kind": "bigquery_view",
+    "external_id": "demo-project.sales.items"
+  },
+  "grain": "注文明細1件",
+  "keys": [
+    "order_id",
+    "line_id"
+  ],
+  "date_field": "order_date",
+  "dimensions": [
+    "product_id"
+  ],
+  "metrics": [
+    {
+      "id": "product_sales",
+      "meaning": "商品別税抜売上",
+      "field": "line_amount",
+      "aggregation": "sum",
+      "unit": "JPY",
+      "effective_period": {
+        "start": "2026-01-01",
+        "end": null
+      }
+    }
+  ]
+}

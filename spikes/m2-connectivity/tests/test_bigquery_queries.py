@@ -119,3 +119,19 @@ async def test_catalog_tools_use_fixed_identity_and_return_version_without_expos
     assert result == {"operation_id":op, "version":row["draft_version"]}
     await adapter.execute("bigquery_results", {"connection_id":"one","operation_id":op}, receipt)
     assert accounts == ["fixed","fixed"]
+
+
+def test_unpublish_hides_saved_query_but_keeps_draft_for_republication():
+    from bigquery_queries import SavedQueries
+    store = MemoryDocs()
+    store.atomic(lambda tx: tx.put("connections", "sales", {"kind":"bigquery","enabled":True}))
+    data = {"description":"Sales", "sql":"SELECT 1", "parameters":{}}
+    row = store.atomic(lambda tx: SavedQueries.draft(tx,"sales","monthly",0,data))
+    version = row["draft_version"]
+    store.atomic(lambda tx: SavedQueries.publish(tx,"sales","monthly",1,version))
+    with pytest.raises(ToolFailure, match="REVISION_CONFLICT"):
+        store.atomic(lambda tx: SavedQueries.unpublish(tx,"sales","monthly",1,"admin"))
+    cleared = store.atomic(lambda tx: SavedQueries.unpublish(tx,"sales","monthly",2,"admin"))
+    assert cleared["published_version"] is None and cleared["draft_version"] == version
+    assert SavedQueries(store).search("sales")["queries"] == []
+    assert store.atomic(lambda tx: SavedQueries.publish(tx,"sales","monthly",3,version))["published_version"] == version

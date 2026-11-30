@@ -25,7 +25,7 @@ def output(*command):
 
 def snapshot(destination):
     names = sorted(output("gcloud", "meta", "list-files-for-upload").splitlines())
-    paths = [Path(name) for name in names if name != "config/m2-environment.json"]
+    paths = [Path(name) for name in names]
     required = {Path(name) for name in (DOCKERFILE, "apps/gateway/main.py", "schemas/mcp-tools.json")}
     if not required.issubset(paths):
         raise SystemExit("Incomplete build source")

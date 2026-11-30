@@ -100,6 +100,20 @@ async def test_product_fixed_ga4_matches_legacy_and_rechecks_publication():
         assert configured["data"] == {**legacy_context["data"], "context_status": "ok"}
         assert configured["warnings"] == ["CONTEXT_PARTIAL: Some published definitions are not configured."]
 
+        from tool_contracts import ROOT
+        doc = json.loads((ROOT / "config/examples/ga4-definition.json").read_text())
+        target = {"kind": "ga4_property", "external_id": "properties/111"}
+        doc["target"].update(target)
+        doc["definitions"] = []
+        draft = imported(definitions, doc)
+        publish_definition(definitions, draft)
+        common = (await run("semantic_context.get", {"target": target})).structured_content
+        legacy_property = (await run("context.get", PROPERTY)).structured_content["data"]["property"]
+        assert common["data"]["resource"] == legacy_property
+        assert common["data"]["resource"]["version_id"] == draft["version_id"]
+        assert common["data"]["company"] == configured["data"]["company"]
+        assert common["warnings"] == ["CONNECTION_NOT_CONFIGURED"]
+
         start = len(upstream.calls)
         for _ in range(2):
             assert not (await run("property.get", PROPERTY, request_key="same")).is_error
@@ -125,6 +139,8 @@ async def test_product_fixed_ga4_matches_legacy_and_rechecks_publication():
         uncertain = next(row for row in rows if row["status"] == "unknown")
         assert uncertain["property_id"] == "111" and len(uncertain["slot_ids"]) == 3
         publish(False)
+        semantic_denial = await run("semantic_context.get", {"target": target})
+        assert semantic_denial.is_error and json.loads(semantic_denial.content[0].text)["error"]["code"] == "RESOURCE_NOT_ALLOWED"
         baseline = len(upstream.calls), len(credentials.calls)
         for key, (name, args) in CASES.items():
             if "property_id" in args:
