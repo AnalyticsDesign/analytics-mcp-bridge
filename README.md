@@ -36,7 +36,7 @@ ChatGPT Webでは、MCP Appを追加できる環境で同じMCP URLとOAuthを�
 
 ## 自分の環境に構築する
 
-Cloud Run、Firestore、Google OAuth、対象データを読むサービスアカウントを設定します。操作・権限モデルは製品仕様、セットアップと動作確認の手順は構築ガイドに記載しています。 [製品仕様](docs/specification.md)・[導入・構築ガイド](docs/deployment-guide.md)
+Cloud Run、Firestore、Google OAuth、対象データを読むサービスアカウントを設定します。操作・権限モデルは製品仕様、セットアップと動作確認の手順は構築ガイドに記載しています。 [製品仕様](docs/specification.md)・[導入・構築ガイド](docs/deployment-guide.md)・[セマンティックレイヤーの設定と利用](docs/semantic-layer.md)
 
 ## ライセンス
 
